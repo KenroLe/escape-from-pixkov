@@ -13,18 +13,20 @@ const (
 )
 
 type Player struct {
-	mu        sync.RWMutex
-	ID        string
-	Name      string
-	X         float64
-	Y         float64
-	Rotation  float64
-	HP        int
-	Equipment Equipment
-	dx        float64
-	dy        float64
-	lastShot  time.Time
-	conn      *Client
+	mu          sync.RWMutex
+	ID          string
+	Name        string
+	X           float64
+	Y           float64
+	Rotation    float64
+	HP          int
+	Equipment   Equipment
+	RecoilDist  float64
+	RecoilAngle float64
+	dx          float64
+	dy          float64
+	lastShot    time.Time
+	conn        *Client
 }
 
 func NewPlayer(id, name string, conn *Client) *Player {
@@ -34,7 +36,7 @@ func NewPlayer(id, name string, conn *Client) *Player {
 		X:         float64(MapSize) / 2,
 		Y:         float64(MapSize) / 2,
 		HP:        MaxHP,
-		Equipment: Equipment{GunID: "vss", GunID2: "ak47", HelmetID: "chanka", VestID: "bulletproof-vest"},
+		Equipment: Equipment{}, // client syncs equipment after joining
 		conn:      conn,
 	}
 }
@@ -92,6 +94,15 @@ func (p *Player) Update(dt float64) {
 
 	p.X = clamp(p.X+dx*PlayerSpeed*dt, 0, MapSize)
 	p.Y = clamp(p.Y+dy*PlayerSpeed*dt, 0, MapSize)
+
+	p.RecoilDist *= 0.82
+	p.RecoilAngle *= 0.82
+	if p.RecoilDist < 0.1 {
+		p.RecoilDist = 0
+	}
+	if p.RecoilAngle < 0.005 {
+		p.RecoilAngle = 0
+	}
 }
 
 func (p *Player) DTO() PlayerDTO {

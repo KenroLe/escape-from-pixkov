@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"log"
+	"math"
 	"sync"
 	"time"
 )
@@ -26,7 +27,6 @@ type Lobby struct {
 	ID      string
 	Status  LobbyStatus
 	Players map[string]*Player
-	bullets map[string]*Bullet
 	tick    int64
 	done    chan struct{}
 }
@@ -36,7 +36,6 @@ func NewLobby(id string) *Lobby {
 		ID:      id,
 		Status:  StatusWaiting,
 		Players: make(map[string]*Player),
-		bullets: make(map[string]*Bullet),
 		done:    make(chan struct{}),
 	}
 	go l.waitingPhase()
@@ -125,7 +124,7 @@ func (l *Lobby) HandleShoot(playerID string, sh ShootPayload) {
 	if !ok || !inProgress {
 		return
 	}
-	p.mu.RLock()
+	p.mu.Lock()
 	var gunID string
 	if sh.GunSlot == 1 {
 		gunID = p.Equipment.GunID2
@@ -133,7 +132,9 @@ func (l *Lobby) HandleShoot(playerID string, sh ShootPayload) {
 		gunID = p.Equipment.GunID
 	}
 	x, y := p.X, p.Y
-	p.mu.RUnlock()
+	currDist := p.RecoilDist
+	currAngle := p.RecoilAngle
+	p.mu.Unlock()
 
 	if gunID == "" {
 		return
@@ -142,11 +143,133 @@ func (l *Lobby) HandleShoot(playerID string, sh ShootPayload) {
 		return
 	}
 
-	b := NewBullet(playerID, x, y, sh.Rotation)
+	// Apply recoil for subsequent shots
+	p.mu.Lock()
+	p.RecoilDist += 10.0
+	if p.RecoilDist > 12.0 {
+		p.RecoilDist = 12.0
+	}
+	p.RecoilAngle += 0.20
+	if p.RecoilAngle > 0.25 {
+		p.RecoilAngle = 0.25
+	}
+	p.mu.Unlock()
 
-	l.mu.Lock()
-	l.bullets[b.ID] = b
-	l.mu.Unlock()
+	// Apply recoil tilt (rotate barrel upwards)
+	flipX := math.Cos(sh.Rotation) < 0
+	tiltDir := 1.0
+	if flipX {
+		tiltDir = -1.0
+	}
+	recoiledRotation := sh.Rotation - tiltDir*currAngle
+
+	// Hitscan raycast calculation using recoiled rotation
+	vx := math.Cos(recoiledRotation)
+	vy := math.Sin(recoiledRotation)
+
+	// Calculate muzzle offset to start bullets/rays from muzzle of the gun
+	offset := 0.0
+	switch gunID {
+	case "vss":
+		offset = 33.0 * 0.75 * 3.5 // gw * 0.75 * scale = 86.625
+	case "ak47":
+		offset = 20.0 * 0.75 * 3.5 // gw * 0.75 * scale = 52.5
+	}
+
+	// Apply recoil kickback translation along the aim vector
+	gunX := x - currDist*math.Cos(sh.Rotation)
+	gunY := y - currDist*math.Sin(sh.Rotation)
+
+	startX := gunX + vx*offset
+	startY := gunY + vy*offset
+
+	// Max range for the ray
+	tMin := BulletMaxDist
+
+	// 1. Raycast against boundaries
+	if vx > 0 {
+		if t := (1000.0 - startX) / vx; t < tMin {
+			tMin = t
+		}
+	} else if vx < 0 {
+		if t := -startX / vx; t < tMin {
+			tMin = t
+		}
+	}
+
+	if vy > 0 {
+		if t := (1000.0 - startY) / vy; t < tMin {
+			tMin = t
+		}
+	} else if vy < 0 {
+		if t := -startY / vy; t < tMin {
+			tMin = t
+		}
+	}
+
+	var hitPlayer *Player
+
+	// 2. Raycast against other players (circles)
+	l.mu.RLock()
+	for _, other := range l.Players {
+		if other.ID == playerID {
+			continue
+		}
+		other.mu.RLock()
+		cx, cy := other.X, other.Y
+		hp := other.HP
+		other.mu.RUnlock()
+
+		if hp <= 0 {
+			continue
+		}
+
+		dx := cx - startX
+		dy := cy - startY
+		tProj := dx*vx + dy*vy
+		if tProj < 0 {
+			continue // circle is behind ray
+		}
+
+		closeX := startX + tProj*vx
+		closeY := startY + tProj*vy
+
+		distSq := (closeX-cx)*(closeX-cx) + (closeY-cy)*(closeY-cy)
+		const hitRadiusSq = PlayerHitRadius * PlayerHitRadius
+		if distSq <= hitRadiusSq {
+			tHit := tProj - math.Sqrt(hitRadiusSq-distSq)
+			if tHit >= 0 && tHit < tMin {
+				tMin = tHit
+				hitPlayer = other
+			}
+		}
+	}
+	l.mu.RUnlock()
+
+	// Apply hit damage if a player was hit
+	if hitPlayer != nil {
+		hitPlayer.mu.Lock()
+		hitPlayer.HP -= BulletDamage
+		if hitPlayer.HP < 0 {
+			hitPlayer.HP = 0
+		}
+		hitPlayer.mu.Unlock()
+	}
+
+	endX := startX + vx*tMin
+	endY := startY + vy*tMin
+
+	// Broadcast the shot ray to all players in the lobby room
+	l.broadcast(Message{
+		Type: "game:shot",
+		Payload: ShotPayload{
+			OwnerID: playerID,
+			StartX:  startX,
+			StartY:  startY,
+			EndX:    endX,
+			EndY:    endY,
+		},
+	}, "")
 }
 
 func (l *Lobby) waitingPhase() {
@@ -214,37 +337,7 @@ func (l *Lobby) gameLoop() {
 				p.Update(dt)
 			}
 
-			// Move bullets and resolve hits.
-			for id, b := range l.bullets {
-				b.Update(dt)
-				if b.Dead {
-					delete(l.bullets, id)
-					continue
-				}
-				for _, p := range l.Players {
-					if p.ID == b.OwnerID {
-						continue
-					}
-					p.mu.RLock()
-					dx := p.X - b.X
-					dy := p.Y - b.Y
-					p.mu.RUnlock()
-					if dx*dx+dy*dy < (PlayerHitRadius+BulletRadius)*(PlayerHitRadius+BulletRadius) {
-						p.mu.Lock()
-						p.HP -= BulletDamage
-						if p.HP < 0 {
-							p.HP = 0
-						}
-						p.mu.Unlock()
-						b.Dead = true
-						delete(l.bullets, id)
-						break
-					}
-				}
-			}
-
 			players := l.allDTOs()
-			bullets := l.allBulletDTOs()
 			l.tick++
 			tick := l.tick
 			l.mu.Unlock()
@@ -253,20 +346,12 @@ func (l *Lobby) gameLoop() {
 				Type: MsgGameState,
 				Payload: GameStatePayload{
 					Players: players,
-					Bullets: bullets,
+					Bullets: []BulletDTO{}, // empty since it is hitscan now
 					Tick:    tick,
 				},
 			}, "")
 		}
 	}
-}
-
-func (l *Lobby) allBulletDTOs() []BulletDTO {
-	dtos := make([]BulletDTO, 0, len(l.bullets))
-	for _, b := range l.bullets {
-		dtos = append(dtos, b.DTO())
-	}
-	return dtos
 }
 
 func (l *Lobby) allDTOs() []PlayerDTO {

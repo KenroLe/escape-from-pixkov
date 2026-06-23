@@ -18,6 +18,12 @@ var bytesGreenHelmet []byte
 //go:embed assets/torso/bulletproof-vest.png
 var bytesVest []byte
 
+//go:embed assets/helmets/no-helmet.png
+var bytesNoHelmet []byte
+
+//go:embed assets/torso/t-shirt.png
+var bytesTShirt []byte
+
 //go:embed assets/guns/vss.png
 var bytesGun []byte
 
@@ -34,6 +40,8 @@ var (
 	sprGun         *ebiten.Image
 	sprAK47        *ebiten.Image
 	sprBullet      *ebiten.Image
+	sprNoHelmet    *ebiten.Image
+	sprTShirt      *ebiten.Image
 )
 
 func init() {
@@ -43,6 +51,8 @@ func init() {
 	sprGun = mustSpr(bytesGun)
 	sprAK47 = mustSpr(bytesAK47)
 	sprBullet = mustSpr(bytesBullet)
+	sprNoHelmet = mustSpr(bytesNoHelmet)
+	sprTShirt = mustSpr(bytesTShirt)
 }
 
 func mustSpr(b []byte) *ebiten.Image {

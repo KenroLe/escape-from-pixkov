@@ -7,6 +7,7 @@ const (
 	MsgInput          MsgType = "input"
 	MsgShoot          MsgType = "shoot"
 	MsgEquip          MsgType = "equip"
+	MsgItemGive       MsgType = "item:give"
 	MsgLobbyJoined    MsgType = "lobby:joined"
 	MsgLobbyCountdown MsgType = "lobby:countdown"
 	MsgPlayerJoined   MsgType = "player:joined"
@@ -14,7 +15,16 @@ const (
 	MsgGameStart      MsgType = "game:start"
 	MsgGameState      MsgType = "game:state"
 	MsgGameEnd        MsgType = "game:end"
+	MsgGameShot       MsgType = "game:shot"
 )
+
+type ShotPayload struct {
+	OwnerID string  `json:"ownerId"`
+	StartX  float64 `json:"startX"`
+	StartY  float64 `json:"startY"`
+	EndX    float64 `json:"endX"`
+	EndY    float64 `json:"endY"`
+}
 
 type Message struct {
 	Type    MsgType     `json:"type"`
@@ -39,6 +49,10 @@ type ShootPayload struct {
 type EquipPayload struct {
 	Slot   string `json:"slot"`   // "gun" | "gun2" | "helmet" | "vest"
 	ItemID string `json:"itemId"` // "" = unequip
+}
+
+type ItemGivePayload struct {
+	ItemID string `json:"itemId"`
 }
 
 type BulletDTO struct {

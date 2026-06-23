@@ -1,16 +1,14 @@
 package main
 
 import (
-	"fmt"
 	"log"
 	"os"
 
-	"github.com/gorilla/websocket"
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
 func main() {
-	name := "Player"
+	name := ""
 	serverURL := "ws://localhost:3001/ws"
 	if len(os.Args) > 1 {
 		name = os.Args[1]
@@ -19,24 +17,24 @@ func main() {
 		serverURL = os.Args[2]
 	}
 
-	conn, _, err := websocket.DefaultDialer.Dial(serverURL, nil)
-	if err != nil {
-		log.Fatalf("connect %s: %v", serverURL, err)
-	}
-
 	initCatalog()
 
 	g := &Game{
-		conn:          conn,
-		state:         newState(),
-		inv:           defaultInventory(),
-		hoveredBPSlot: -1,
+		state:            newState(),
+		inv:              defaultInventory(),
+		stash:            defaultStash(),
+		appPhase:         AppLogin,
+		hoveredBPSlot:    -1,
+		hoveredStashSlot: -1,
+		hovStashEqSlot:   -1,
+		serverURL:        serverURL,
+		playerName:       name,
+		usernameInput:    name,
+		animStates:       make(map[string]*PlayerAnimState),
 	}
-	g.sendMsg(MsgJoin, JoinPayload{Name: name})
-	go g.readLoop()
 
 	ebiten.SetWindowSize(800, 600)
-	ebiten.SetWindowTitle(fmt.Sprintf("Escape from Pixkov — %s", name))
+	ebiten.SetWindowTitle("Escape from Pixkov")
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 
 	if err := ebiten.RunGame(g); err != nil && err != ebiten.Termination {

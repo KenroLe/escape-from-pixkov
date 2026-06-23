@@ -7,6 +7,7 @@ const (
 	MsgInput          = "input"
 	MsgShoot          = "shoot"
 	MsgEquip          = "equip"
+	MsgItemGive       = "item:give"
 	MsgLobbyJoined    = "lobby:joined"
 	MsgLobbyCountdown = "lobby:countdown"
 	MsgPlayerJoined   = "player:joined"
@@ -14,7 +15,16 @@ const (
 	MsgGameStart      = "game:start"
 	MsgGameState      = "game:state"
 	MsgGameEnd        = "game:end"
+	MsgGameShot       = "game:shot"
 )
+
+type ShotPayload struct {
+	OwnerID string  `json:"ownerId"`
+	StartX  float64 `json:"startX"`
+	StartY  float64 `json:"startY"`
+	EndX    float64 `json:"endX"`
+	EndY    float64 `json:"endY"`
+}
 
 type Envelope struct {
 	Type    string          `json:"type"`
@@ -38,6 +48,10 @@ type ShootPayload struct {
 
 type EquipPayload struct {
 	Slot   string `json:"slot"`
+	ItemID string `json:"itemId"`
+}
+
+type ItemGivePayload struct {
 	ItemID string `json:"itemId"`
 }
 

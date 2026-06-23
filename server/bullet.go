@@ -8,12 +8,12 @@ import (
 )
 
 const (
-	BulletSpeed    = 700.0
-	BulletDamage   = 25
-	BulletMaxDist  = 950.0
-	BulletRadius   = 3.0
+	BulletSpeed     = 700.0
+	BulletDamage    = 25
+	BulletMaxDist   = 950.0
+	BulletRadius    = 3.0
 	PlayerHitRadius = 8.0
-	ShotCooldown   = 150 * time.Millisecond // ~6-7 shots/sec
+	ShotCooldown    = 150 * time.Millisecond // ~6-7 shots/sec
 )
 
 type Bullet struct {
