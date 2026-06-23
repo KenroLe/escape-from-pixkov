@@ -905,7 +905,7 @@ func (g *Game) drawWorld(screen *ebiten.Image, sw, sh float64, snap Snapshot, ac
 		isMoving := dist > 0.05
 
 		if isMoving {
-			state.WalkPhase += 0.25 // Animation cycle speed
+			state.WalkPhase += 0.50 // Animation cycle speed
 			state.CurrentRot = 0.08 * math.Sin(state.WalkPhase)
 		} else {
 			state.CurrentRot *= 0.85 // Smoothly decay rotation to 0 when stopped
